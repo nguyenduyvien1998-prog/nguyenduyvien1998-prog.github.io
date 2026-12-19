@@ -1,21 +1,38 @@
 # Privacy Policy - Theo doi du an
 
-Last updated: 2026-11-21
+Last updated: 2026-12-19
 
-Theo doi du an is a desktop application that runs only on the user's own Windows computer. It has no server and does not collect, sell or share any personal data.
+"Theo doi du an" is a Windows desktop application with an optional companion web page for iPhone. There is no server of our own. The developer does not collect, sell or share personal data.
 
 ## Google user data
 
-When the user chooses "Sign in with Google", the app asks for access to Google Calendar. This access is used only to create one calendar named "Du an ERP - WMS" in the user's own account and to add, update and remove the project session events in that calendar. The app does not read, change or delete any other calendar or event, and does not access any other Google data.
+The application uses Google data only when you choose to connect a Google account.
 
-The sign-in token is stored only on the user's computer, encrypted with Windows (DPAPI). Calendar data is sent only between the user's computer and Google. Nothing is sent to the developer or to any third party.
+- **Google Calendar** (optional): used to create one calendar, "Du an ERP - WMS", in your own account and to add, update and remove project session events in it. Other calendars and events are not read, changed or deleted.
+- **Google Drive application data folder** (optional, scope `drive.appdata`): used to keep a copy of your project data in the private folder that Google reserves for this application, so that you can open it on your iPhone. The application cannot see any other file in your Google Drive.
 
-The use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.
+## Where data is kept
 
-## Removing access
+- On your computer: the project data file. Google sign-in tokens are encrypted with Windows DPAPI.
+- In your own Google account: the calendar and the private application data folder described above.
+- On your iPhone: the web page keeps the last downloaded copy and changes not yet sent, in the browser storage of that page, plus a sign-in token that expires after about one hour.
 
-The user can sign out in the app (menu Google / iPhone) or remove access at any time at https://myaccount.google.com/permissions. Deleting the calendar "Du an ERP - WMS" in Google Calendar removes all events the app created.
+Data passes only between your devices and Google. Nothing is sent to the developer or to any third party.
 
-## Tieng Viet
+The use of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
-Ung dung chi chay tren may tinh cua nguoi dung, khong co may chu, khong thu thap hay chia se du lieu ca nhan. Quyen Google Calendar chi dung de tao va cap nhat lich "Du an ERP - WMS" trong tai khoan cua chinh nguoi dung. Ma dang nhap luu ma hoa tren may. Co the go quyen bat ky luc nao tai https://myaccount.google.com/permissions.
+## Removing data and access
+
+- iPhone copy: "Đăng xuất và xóa dữ liệu trên iPhone này" in the web page.
+- Google Drive copy: "Ngắt và xóa dữ liệu trên Google" in the Windows application.
+- Calendar: sign out in the application, or delete the "Du an ERP - WMS" calendar.
+- All access: <https://myaccount.google.com/permissions>.
+
+## Tiếng Việt
+
+Ứng dụng chạy trên Windows, kèm trang web tùy chọn cho iPhone. Không có máy chủ riêng. Người phát triển không thu thập, bán hay chia sẻ dữ liệu cá nhân.
+
+- **Google Calendar** (tùy chọn): chỉ tạo một lịch "Du an ERP - WMS" và thêm, sửa, xóa các buổi trong lịch đó.
+- **Ngăn dữ liệu riêng của ứng dụng trong Google Drive** (tùy chọn): giữ một bản dữ liệu dự án để bạn mở trên iPhone. Ứng dụng không thấy bất kỳ file nào khác trong Drive.
+- Dữ liệu chỉ đi giữa các thiết bị của bạn và Google. Trên iPhone, trang giữ bản tải gần nhất và các thay đổi chưa gửi trong bộ nhớ của trình duyệt.
+- Xóa dữ liệu: bấm "Đăng xuất và xóa dữ liệu trên iPhone này" trên trang, và "Ngắt và xóa dữ liệu trên Google" trong ứng dụng máy tính. Thu hồi mọi quyền tại <https://myaccount.google.com/permissions>.
