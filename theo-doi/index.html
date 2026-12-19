@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://www.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16191d" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Dự án">
+<title>Theo dõi dự án</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="lui" hidden aria-label="Quay lại">‹</button>
+  <h1 id="ten">Theo dõi dự án</h1>
+  <button id="trangThai" class="tt" aria-live="polite"></button>
+</header>
+<main id="than"></main>
+<nav aria-label="Các mục">
+  <button data-tab="khach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>Khách hàng</button>
+  <button data-tab="bai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l2 2 3-4M4 13l2 2 3-4M4 20l2 2 3-4M12 6h8M12 13h8M12 20h8"/></svg>Bài tập</button>
+  <button data-tab="lich"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"/></svg>Lịch</button>
+  <button data-tab="dongBo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3M18 2v5h-5M6 22v-5h5"/></svg>Đồng bộ<span id="dau" hidden></span></button>
+</nav>
+<dialog id="hop"></dialog>
+<div id="bao" role="status"></div>
+<noscript>Trang này cần bật JavaScript trong Safari.</noscript>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
