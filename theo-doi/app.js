@@ -271,7 +271,7 @@
       }
       await tai();
     } catch (e) { loiTai = e.message === 'het-han' ? '' : e.message === 'Load failed' || e.message === 'Failed to fetch' ? 'Không kết nối được Google.' : e.message; }
-    finally { dangTai = false; if (dauVet() !== truoc && !($('hop').open && ban)) { chong(); ve(); } else if (dauVet() !== truoc) choVe = true; else veTrangThai(); }      // không có gì mới thì không vẽ lại, khỏi giật khi đang cuộn
+    finally { dangTai = false; if (dauVet() !== truoc && (($('hop').open && ban) || dangCuon())) choVe = true; else if (dauVet() !== truoc) { chong(); ve(); } else veTrangThai(); }      // không có gì mới thì không vẽ lại, khỏi giật khi đang cuộn
   }
   async function tai() {
     const ds = []; let tiep = '';
@@ -467,13 +467,43 @@
     dl.showModal();
   }
 
-  // ---- Lịch: lưới 6 tuần (thứ Hai đầu tuần) như trên máy tính, chiếm cả trang; chạm một ngày để xem / thêm / sửa / dời (danh sách sắp tới nằm ở Tổng quan)
+  // ---- Lịch: thấy 6 tuần (thứ Hai đầu tuần) như trên máy tính, chiếm cả trang, kéo lên xuống để qua tuần / qua tháng; chạm một ngày để xem / thêm / sửa / dời (danh sách sắp tới nằm ở Tổng quan)
   const dauTuan = s => cong(s, -((tuIso(s).getDay() + 6) % 7));
   const THUDAI = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
-  const homNayLich = () => ({ tuan: cong(dauTuan(nay()), -7), thang: nay().slice(0, 7), chon: nay() });      // tuần này ở hàng thứ 2, như máy tính
-  let lich = homNayLich(), hienDaHoc = kho.doc('lichDaHoc', true);
-  function doiThang(n) { const [y, m] = lich.thang.split('-').map(Number), d = iso(new Date(y, m - 1 + n, 1)); lich = { ...lich, thang: d.slice(0, 7), tuan: dauTuan(d) }; ve(); }
-  function toiNgay(n) { if (trang.tab !== 'lich') di({ tab: 'lich' }); lich = { chon: n, thang: n.slice(0, 7), tuan: cong(dauTuan(n), -7) }; ve(); scrollTo(0, 0); }
+  // lich: tuan = tuần ở hàng đầu đang thấy, thang = tháng ghi ở tiêu đề, giu = giữ tháng vừa chọn bằng nút cho tới khi bạn tự kéo, chon = ngày đang chọn
+  const homNayLich = () => ({ tuan: cong(dauTuan(nay()), -7), thang: nay().slice(0, 7), chon: nay(), giu: true });      // tuần này ở hàng thứ 2, như máy tính
+  let lich = homNayLich(), hienDaHoc = kho.doc('lichDaHoc', true), lucCuon = 0, henCuon;
+  const tuanDau = () => dauTuan(ban.lichTu || cong(nay(), -60)), soTuan = (a, b) => Math.round((tuIso(b) - tuIso(a)) / 6048e5), tongTuan = () => soTuan(tuanDau(), dauTuan(ban.lichDen || cong(nay(), 180))) + 1;
+  const dangCuon = () => trang.tab === 'lich' && Date.now() - lucCuon < 500;
+  function cuonToi(muot) {      // đưa tuần lich.tuan lên hàng đầu
+    const e = document.querySelector('.luoiLich'); if (!e) return; const i = Math.min(Math.max(soTuan(tuanDau(), lich.tuan), 0), tongTuan() - 1);
+    e.scrollTo({ top: e.children[i * 7].offsetTop, behavior: muot ? 'smooth' : 'instant' });
+  }
+  function ghiThang(thang) {
+    lich.thang = thang; const e = document.querySelector('.thanhLich h2'); if (!e) return; e.textContent = tenThang();
+    for (const o of document.querySelectorAll('.oNgay')) o.classList.toggle('ngoai', !o.dataset.ngay.startsWith(thang));
+  }
+  const tenThang = () => 'Tháng ' + +lich.thang.slice(5) + ' / ' + lich.thang.slice(0, 4);
+  // dự án không đi thứ 7, Chủ nhật: hai cột này hẹp lại; sáu tuần đang thấy có lịch rơi vào cột nào thì cột đó rộng như thường
+  const cotCuoiTuan = () => { const co = thu => D.lich.some(x => x.ngay >= lich.tuan && x.ngay <= cong(lich.tuan, 41) && tuIso(x.ngay).getDay() === thu && (hienDaHoc || x.loai !== 2)); return (co(6) ? ' coT7' : '') + (co(0) ? ' coCN' : ''); };
+  function khiCuon(ev) {
+    const e = ev.target, o = e.children, hang = y => { let i = 0; while ((i + 1) * 7 < o.length && o[(i + 1) * 7].offsetTop <= y + 2) i++; return i; };
+    lucCuon = Date.now(); lich.tuan = cong(tuanDau(), 7 * hang(e.scrollTop));
+    if (!lich.giu) { const giua = cong(tuanDau(), 7 * hang(e.scrollTop + e.clientHeight / 2) + 3).slice(0, 7); if (giua !== lich.thang) ghiThang(giua); }      // tháng theo ngày ở giữa, như máy tính
+    clearTimeout(henCuon); henCuon = setTimeout(() => {
+      if (trang.tab !== 'lich' || !D) return; if (choVe && !$('hop').open) { choVe = false; chong(); ve(); return; }
+      const g = document.querySelector('.luoiLich'), cot = cotCuoiTuan(); if (g && g.className !== 'luoiLich' + cot) { g.className = 'luoiLich' + cot; document.querySelector('.thuTuan').className = 'thuTuan' + cot; cuonToi(); }
+    }, 180);
+  }
+  function doiThang(n) {
+    const [y, m] = lich.thang.split('-').map(Number), d = iso(new Date(y, m - 1 + n, 1)); if (d < (ban.lichTu || '') || d > (ban.lichDen || '9999')) return;
+    lich.giu = true; lich.tuan = dauTuan(d); ghiThang(d.slice(0, 7)); cuonToi(true);
+  }
+  function toiNgay(n) {
+    if (trang.tab !== 'lich') di({ tab: 'lich' });
+    if (n >= lich.tuan && n <= cong(lich.tuan, 34)) lich.chon = n; else lich = { chon: n, thang: n.slice(0, 7), tuan: cong(dauTuan(n), -7), giu: true };      // ngày đang thấy thì giữ nguyên chỗ
+    ve();
+  }
   const daCua = m => daTheo(m.da), mauCua = m => (daCua(m) || {}).mau || '#8e8e93';
   const LOP = ['rieng', 'duKien', 'daHoc', 'keTiep'];
 
@@ -489,21 +519,18 @@
     const cua = D.lich.filter(m => m.ngay === ngay && (hienDaHoc || m.loai !== 2)).sort((a, b) => !a.da - !b.da), le = (D.le || {})[ngay], trung = new Set(cua.filter(m => m.da && m.loai !== 2).map(m => m.da)).size > 1;
     const toiDa = cua.length > 3 ? 2 : 3, hai = cua.length === 1;      // một buổi: đủ mã, tên, nội dung; nhiều buổi: mỗi buổi một dòng, khách hàng trước; quá ba: "+n"
     const so = +ngay.slice(8), chu = THUDAI[tuIso(ngay).getDay()] + ' ' + viet(ngay) + (le ? ', nghỉ lễ ' + le : '') + (cua.length ? ', ' + cua.map(m => (daCua(m) ? tenDa(daCua(m)) : m.nd) + ' ' + (m.ten || '').toLowerCase()).join(', ') : '') + (trung ? ', trùng lịch' : '');
-    return h('button', { class: ['oNgay', ngay.slice(0, 7) !== lich.thang && 'ngoai', le && 'le', ngay === lich.chon && 'chon', ngay === nay() && 'nay', trung && 'trung'].filter(Boolean).join(' '), 'aria-label': chu, 'aria-pressed': String(ngay === lich.chon), onclick: () => { lich.chon = ngay; ve(); moNgay(ngay); } },
+    return h('button', { class: ['oNgay', ngay.slice(0, 7) !== lich.thang && 'ngoai', le && 'le', ngay === lich.chon && 'chon', ngay === nay() && 'nay', trung && 'trung'].filter(Boolean).join(' '), 'data-ngay': ngay, 'aria-label': chu, 'aria-pressed': String(ngay === lich.chon), onclick: () => { lich.chon = ngay; ve(); moNgay(ngay); } },
       h('span', { class: 'soNgay' }, h('i', {}, so === 1 ? '1/' + +ngay.slice(5, 7) : so)), le ? h('span', { class: 'tenLe' }, le) : null,
-      cua.slice(0, toiDa).map(m => { const d = daCua(m); return h('span', { class: 'nhan ' + LOP[m.loai] + (hai ? ' mot' : '') + (le && m.loai !== 2 ? ' vaoLe' : '') + (m.loai === 3 && ngay < nay() ? ' qua' : ''), mau: mauCua(m) }, h('b', {}, (m.loai === 2 ? '✓' : '') + (d ? d.ma || d.ten : m.gio.split('-')[0] || 'Việc')), (d ? d.ma : m.nd) ? h('span', { class: hai ? '' : 'rongVua' }, d ? d.ten : m.nd) : null, d ? h('span', { class: 'rongVua ndLich' }, (m.gio ? m.gio + ' ' : '') + m.nd) : null); }),
+      cua.slice(0, toiDa).map(m => { const d = daCua(m); return h('span', { class: 'nhan ' + LOP[m.loai] + (hai ? ' mot' : '') + (le && m.loai !== 2 ? ' vaoLe' : '') + (m.loai === 3 && ngay < nay() ? ' qua' : ''), mau: mauCua(m) }, h('b', {}, (m.loai === 2 ? '✓' : '') + (d ? d.ma || d.ten : m.gio.split('-')[0] || 'Việc')), (d ? d.ma : m.nd) ? h('span', { class: hai ? 'ten1' : 'rongVua' }, d ? d.ten : m.nd) : null, d ? h('span', { class: 'rongVua ndLich' }, (m.gio ? m.gio + ' ' : '') + m.nd) : null); }),
       cua.length > toiDa ? h('span', { class: 'conNua' }, '+' + (cua.length - toiDa)) : null);
   }
   function trangLich() {
-    const [y, m] = lich.thang.split('-'), tu = ban.lichTu || '', den = ban.lichDen || '9999', cuoi = cong(lich.tuan, 41);
-    // dự án không đi thứ 7, Chủ nhật: hai cột này hẹp lại; tháng đang xem có lịch rơi vào cột nào thì cột đó rộng như thường
-    const co = thu => D.lich.some(x => x.ngay >= lich.tuan && x.ngay <= cuoi && tuIso(x.ngay).getDay() === thu && (hienDaHoc || x.loai !== 2)), cot = (co(6) ? ' coT7' : '') + (co(0) ? ' coCN' : '');
+    const cot = cotCuoiTuan(), dau = tuanDau();
     return [
-      h('div', { class: 'thanhLich' }, h('button', { 'aria-label': 'Tháng trước', onclick: () => doiThang(-1) }, '‹'), h('h2', {}, 'Tháng ' + +m + ' / ' + y), h('button', { 'aria-label': 'Tháng sau', onclick: () => doiThang(1) }, '›'), h('button', { class: 'homNay', onclick: () => { lich = homNayLich(); ve(); } }, 'Hôm nay'),
+      h('div', { class: 'thanhLich' }, h('button', { 'aria-label': 'Tháng trước', onclick: () => doiThang(-1) }, '‹'), h('h2', { 'aria-live': 'polite' }, tenThang()), h('button', { 'aria-label': 'Tháng sau', onclick: () => doiThang(1) }, '›'), h('button', { class: 'homNay', onclick: () => { const t = homNayLich(); lich = { ...t, tuan: lich.tuan }; ve(); lich.tuan = t.tuan; cuonToi(true); } }, 'Hôm nay'),
         h('i', { class: 'xuong' }), h('label', { class: 'hienDaHoc' }, h('input', { type: 'checkbox', checked: hienDaHoc, onchange: e => { hienDaHoc = e.target.checked; kho.ghi('lichDaHoc', hienDaHoc); ve(); } }), 'Hiện buổi đã học'), h('button', { class: 'nutCC chinh', onclick: () => moLich(null) }, '+ Thêm lịch')),
       h('div', { class: 'thuTuan' + cot, 'aria-hidden': 'true' }, ['2', '3', '4', '5', '6'].map(t => h('span', {}, h('span', { class: 'thuDai' }, 'Thứ '), h('span', { class: 'thuNgan' }, 'T'), t)), h('span', {}, 'T7'), h('span', {}, 'CN')),
-      h('div', { class: 'luoiLich' + cot }, Array.from({ length: 42 }, (_, i) => oNgay(cong(lich.tuan, i)))),
-      lich.tuan < tu || cuoi > den ? h('p', { class: 'phu' }, 'iPhone chỉ giữ lịch từ ' + viet(tu) + ' tới ' + viet(den) + '.') : null];
+      h('div', { class: 'luoiLich' + cot, onscroll: khiCuon, onpointerdown: () => { lich.giu = false; } }, Array.from({ length: tongTuan() * 7 }, (_, i) => oNgay(cong(dau, i))))];
   }
   // bảng của một ngày: các buổi trong ngày và việc làm được với từng buổi
   function moNgay(ngay) {
@@ -734,6 +761,7 @@
     else if (!D) nd = h('div', { class: 'chao' }, h('img', { src: 'icon-180.png', alt: '', width: 84, height: 84 }), h('h2', {}, 'Theo dõi dự án ERP · WMS'), h('p', {}, 'Đăng nhập tài khoản Google đã nối với ứng dụng trên máy tính để xem dữ liệu của bạn.'), loiTai ? h('p', { class: 'chuDo' }, loiTai) : null, h('button', { class: 'nut', disabled: dangTai, onclick: () => conHan() ? gui() : dangNhap() }, dangTai ? 'Đang tải…' : conHan() ? 'Thử lại' : 'Đăng nhập Google'));
     else nd = ['duAn', 'bai'].includes(trang.tab) ? (d ? (trang.tab === 'bai' ? trangBai : trangDuAn)(d) : trong('Chưa có dự án nào.')) : { tongQuan: trangTongQuan, lich: trangLich }[trang.tab]();
     $('than').replaceChildren(...[nd].flat(5).filter(x => x instanceof Node));
+    document.querySelector('.luoiLich')?.addEventListener('wheel', () => { lich.giu = false; }, { passive: true }); cuonToi();
     for (const b of document.querySelectorAll('nav button')) { if (b.dataset.tab === trang.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
     const ht = $('hoanTac'), m = lichSu[lichSu.length - 1]; ht.hidden = !D; ht.disabled = !m; ht.setAttribute('aria-label', m ? 'Hoàn tác: ' + m.chu : 'Hoàn tác');
     veTrangThai();
@@ -743,6 +771,7 @@
   $('lui').addEventListener('click', () => { if (history.state) history.back(); else di({ tab: 'tongQuan' }); });
   $('hoanTac').addEventListener('click', hoanTac);
   $('trangThai').addEventListener('click', () => { if (!conHan() && navigator.onLine) dangNhap(); else if (trang.tab !== 'thayDoi') di({ tab: 'thayDoi' }); });
+  window.addEventListener('resize', () => cuonToi());
   window.addEventListener('online', gui); window.addEventListener('offline', veTrangThai);
   // quay lại trang thì cập nhật ngay
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!$('hop').open) { chong(); ve(); } gui(); tuDangNhap(); } });
