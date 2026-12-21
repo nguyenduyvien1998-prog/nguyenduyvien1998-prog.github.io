@@ -1,12 +1,14 @@
 // Theo dõi dự án – bản dùng trên iPhone.
-// Máy tính giữ bản chính (theo-doi.json trong ngăn riêng của ứng dụng trên Google Drive). Trang này chỉ đọc bản đó và gửi từng
-// thay đổi thành file sua-*.json kèm giá trị cũ đang thấy; máy tính áp vào rồi ghi lại bản chính có mã các thay đổi đã nhận.
+// Dữ liệu ở database Firebase (Firestore) của dự án Google Cloud của bạn. Máy tính giữ bản chính và là nơi duy nhất ghi các dòng dữ liệu
+// (bộ muc); trang này đọc phần mới theo mốc capNhat, và gửi từng thay đổi vào bộ sua kèm giá trị cũ đang thấy. Máy tính áp bằng đúng
+// quy tắc của nó (đã học, dời lịch, tự xếp ngày…) rồi ghi kết quả vào dòng "nhan". Quy tắc chỉ nằm ở máy tính.
 // Mọi chữ từ dữ liệu đều đưa vào trang bằng textContent / value (hàm h), không ghép HTML.
 'use strict';
 (() => {
-  const THU = !!window.CAU_HINH.maThu;                 // chạy thử với máy chủ Drive giả trên máy tính
-  const GOC = window.CAU_HINH.may || (THU ? location.origin + '/gia' : 'https://www.googleapis.com');
-  const QUYEN = 'https://www.googleapis.com/auth/drive.appdata';
+  const THU = !!window.CAU_HINH.maThu;                 // chạy thử với máy chủ giả trên máy tính
+  const MAY = window.CAU_HINH.may || (THU ? location.origin + '/gia' : ''), FB = window.CAU_HINH.firebase || { apiKey: 'thu', projectId: 'thu' };
+  const TEN = 'projects/' + FB.projectId + '/databases/(default)/documents', DB = (MAY || 'https://firestore.googleapis.com') + '/v1/' + TEN;
+  const AUTH = (MAY || 'https://identitytoolkit.googleapis.com') + '/v1', TOKEN = (MAY || 'https://securetoken.googleapis.com') + '/v1';
   const $ = id => document.getElementById(id);
 
   // ---------------------------------------------------------------- lưu trong máy
@@ -14,7 +16,9 @@
     doc(k, macDinh) { try { const s = localStorage.getItem('tdda.' + k); return s === null ? macDinh : JSON.parse(s); } catch { return macDinh; } },
     ghi(k, v) { try { localStorage.setItem('tdda.' + k, JSON.stringify(v)); return true; } catch { bao('iPhone không lưu được dữ liệu (hết chỗ hoặc đang ở chế độ riêng tư).'); return false; } },
   };
-  let ban = kho.doc('ban', null), cho = kho.doc('cho', []), loi = kho.doc('loi', []), ma = kho.doc('ma', null), email = kho.doc('email', ''), lichSu = kho.doc('lichSu', []), lamLaiDs = [];
+  for (const k of ['ban', 'ma', 'thuMa']) localStorage.removeItem('tdda.' + k);      // của bản đọc qua Google Drive trước đây
+  let hang = kho.doc('hang', null), cho = kho.doc('cho', []), loi = kho.doc('loi', []), fb = kho.doc('fb', null), email = kho.doc('email', ''), lichSu = kho.doc('lichSu', []), lamLaiDs = [];
+  let ban = hang ? dung(hang, kho.doc('moc', '')) : null;
   let D = null;                                       // dữ liệu đang xem = bản chính + các thay đổi chưa được máy tính nhận
   let dangTai = false, loiTai = '';
   const TRANG0 = { tab: 'tongQuan', duAn: 0, muc: 'loTrinh' }; let trang = { ...TRANG0 };
@@ -202,89 +206,98 @@
     m.ds.forEach((o, i) => { if (o.loai === 'them') for (const c of [o.id, o._so]) if (c) doiMa(o.bang, c, moi[i].id); });
     bao('Đã làm lại: ' + m.chu);
   }
-  // ---------------------------------------------------------------- Google: đăng nhập + gọi Drive
-  const conHan = () => THU || (ma && ma.het > Date.now() + 60e3);
-  // ngam: xin mã mới không hỏi gì (Google trả về ngay nếu còn phiên đăng nhập trên iPhone); đi và về trong chốc lát
-  function dangNhap(ngam) {
+  // ---------------------------------------------------------------- Đăng nhập: Google một lần -> Firebase (mã làm mới dùng lâu dài, không phải đăng nhập lại mỗi giờ)
+  let maFb = null, choDoi = '';      // mã Firebase dùng được một giờ (chỉ giữ trong bộ nhớ); mã Google vừa nhận, chưa đổi sang Firebase
+  const conHan = () => THU || !!(fb && fb.rt);
+  function dangNhap() {
     if (!window.CAU_HINH.clientId) { bao('Trang chưa được cài mã đăng nhập Google (config.js).'); return; }
-    const st = crypto.randomUUID(); kho.ghi('state', st);
-    const q = new URLSearchParams({ client_id: window.CAU_HINH.clientId, redirect_uri: new URL('.', location.href).href, response_type: 'token', scope: QUYEN, state: st, include_granted_scopes: 'false' });
+    const st = crypto.randomUUID(), nonce = crypto.randomUUID(); kho.ghi('state', st); kho.ghi('nonce', nonce);
+    const q = new URLSearchParams({ client_id: window.CAU_HINH.clientId, redirect_uri: new URL('.', location.href).href, response_type: 'id_token', scope: 'openid email', state: st, nonce });
     if (email) q.set('login_hint', email); else q.set('prompt', 'select_account');
-    if (ngam) q.set('prompt', 'none');
     try { sessionStorage.setItem('tdda.cho', JSON.stringify({ trang, y: scrollY })); } catch { }      // về lại đúng chỗ đang xem
     location.href = (window.CAU_HINH.trangDangNhap || 'https://accounts.google.com/o/oauth2/v2/auth') + '?' + q;
-  }
-  let dangThuMa = false;
-  async function tuDangNhap() {
-    if (THU || dangThuMa || !email || conHan() || !navigator.onLine || document.hidden || $('hop').open || Date.now() - kho.doc('thuMa', 0) < 600e3) return;      // lần trước không được thì 10 phút sau mới thử lại
-    dangThuMa = true;
-    try { await fetch(GOC + '/generate_204', { mode: 'no-cors', cache: 'no-store' }); if (!conHan() && !$('hop').open && !document.hidden) { kho.ghi('thuMa', Date.now()); dangNhap(true); } }      // chắc chắn tới được Google rồi mới rời trang
-    catch { } finally { dangThuMa = false; }
   }
   // quay về từ trang Google: mã nằm sau dấu #, lấy xong xóa ngay khỏi địa chỉ
   function nhanMa() {
     if (location.hash.length < 2) return;
-    const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('access_token') && !q.has('error')) return;
+    const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('id_token') && !q.has('error')) return;
     history.replaceState(null, '', location.pathname);
-    const st = kho.doc('state', null); localStorage.removeItem('tdda.state');
+    const st = kho.doc('state', null), nonce = kho.doc('nonce', null); localStorage.removeItem('tdda.state'); localStorage.removeItem('tdda.nonce');
     if (!st || q.get('state') !== st) { loiTai = 'Lần đăng nhập này không hợp lệ, hãy thử lại.'; return; }
-    if (/^(login|interaction|consent|account_selection)_required$/.test(q.get('error') || '')) return;      // lần xin ngầm không được: chờ bạn chạm đăng nhập
     if (q.has('error')) { loiTai = q.get('error') === 'access_denied' ? 'Bạn chưa bấm Cho phép trên trang Google.' : 'Google báo lỗi: ' + q.get('error'); return; }
-    if (!(q.get('scope') || '').includes('drive.appdata')) { loiTai = 'Bạn chưa tick ô cho phép đọc dữ liệu riêng của ứng dụng trong Google Drive. Đăng nhập lại và tick ô đó.'; return; }
-    ma = { v: q.get('access_token'), het: Date.now() + (+q.get('expires_in') || 3600) * 1000 }; kho.ghi('ma', ma); kho.ghi('thuMa', 0);
+    let n = null; try { n = JSON.parse(atob(q.get('id_token').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).nonce; } catch { }
+    if (!nonce || n !== nonce) { loiTai = 'Lần đăng nhập này không hợp lệ, hãy thử lại.'; return; }
+    choDoi = q.get('id_token');
   }
-  async function goi(duong, tuy = {}) {
-    const r = await fetch(GOC + duong, { ...tuy, cache: 'no-store', headers: { ...(tuy.headers || {}), Authorization: 'Bearer ' + (THU ? 'gia' : ma.v) } });
-    if (r.status === 401) { ma = null; localStorage.removeItem('tdda.ma'); throw new Error('het-han'); }
-    if (!r.ok) {
-      const t = await r.text(); let chu = ''; try { chu = JSON.parse(t).error.message; } catch { }
-      throw new Error(/not been used in project|disabled/i.test(chu) ? 'Chưa bật Google Drive API trong dự án Google Cloud.' : (chu || 'Google trả lỗi ' + r.status).slice(0, 200));
+  async function goiJson(url, tuy) {
+    const r = await fetch(url, { ...tuy, cache: 'no-store' }), s = await r.text(); let j = null; try { j = JSON.parse(s); } catch { }
+    if (!r.ok) { const e = new Error(((j && j.error && (j.error.message || j.error.status)) || 'Lỗi ' + r.status).slice(0, 200)); e.ma = r.status; e.tt = j && j.error && j.error.status; throw e; }
+    return j;
+  }
+  async function doiSangFb(idt) {
+    const j = await goiJson(AUTH + '/accounts:signInWithIdp?key=' + FB.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postBody: 'id_token=' + idt + '&providerId=google.com', requestUri: location.origin + location.pathname, returnSecureToken: true }) });
+    const e = j.email || '';
+    if (email && e !== email) {      // đổi sang tài khoản khác: không trộn dữ liệu của hai tài khoản
+      if (cho.length && !confirm('Đang đăng nhập ' + e + ', khác tài khoản trước (' + email + ').\n' + cho.length + ' thay đổi chưa được máy tính nhận sẽ bị bỏ. Tiếp tục?')) return;
+      ban = null; hang = null; cho = []; loi = []; lichSu = []; lamLaiDs = []; for (const k of ['hang', 'moc', 'mocLuc', 'lichSu', 'cho', 'loi']) localStorage.removeItem('tdda.' + k);
     }
-    return r;
+    email = e; kho.ghi('email', email); fb = { rt: j.refreshToken, uid: j.localId }; kho.ghi('fb', fb); maFb = { v: j.idToken, het: Date.now() + (+j.expiresIn || 3600) * 1000 };
+  }
+  async function layMa() {
+    if (THU) return 'gia';
+    if (maFb && maFb.het > Date.now() + 60e3) return maFb.v;
+    let j;
+    try { j = await goiJson(TOKEN + '/token?key=' + FB.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(fb.rt) }); }
+    catch (e) { if (/TOKEN_EXPIRED|INVALID_REFRESH_TOKEN|USER_DISABLED|USER_NOT_FOUND|INVALID_GRANT/i.test(e.message)) { fb = null; localStorage.removeItem('tdda.fb'); throw new Error('het-han'); } throw e; }      // đã thu hồi: đăng nhập lại
+    maFb = { v: j.id_token, het: Date.now() + (+j.expires_in || 3600) * 1000 };
+    if (j.refresh_token && j.refresh_token !== fb.rt) { fb.rt = j.refresh_token; kho.ghi('fb', fb); }
+    return maFb.v;
+  }
+  async function goi(duong, than, lan) {
+    try { return await goiJson(DB + duong, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await layMa() }, body: JSON.stringify(than) }); }
+    catch (e) {
+      if (e.ma === 401 && !lan) { maFb = null; return goi(duong, than, 1); }      // mã vừa hết hạn: xin mã mới rồi thử lại một lần
+      if (e.ma === 403) throw new Error('Tài khoản ' + (email || 'này') + ' chưa được phép xem dữ liệu. Hãy đăng nhập đúng tài khoản đã nối database trên máy tính.');
+      throw e;
+    }
   }
 
-  let dangGui = null, emailCua = '', banLuc = '';
+  let dangGui = null;
   function gui() { return dangGui || (dangGui = chayGui().finally(() => { dangGui = null; })); }
   let lanGui = 0, ngam = false, choVe = false;      // choVe: có dữ liệu mới trong lúc đang mở hộp nhập, đóng hộp rồi mới vẽ
   const dauVet = () => (ban ? ban.luc : '') + '|' + cho.map(o => o.id + (o.tep ? 1 : 0)).join() + '|' + loi.length + '|' + loiTai;
   async function chayGui() {
-    if (!conHan() || !navigator.onLine) { veTrangThai(); return; }
+    if ((!conHan() && !choDoi) || !navigator.onLine) { veTrangThai(); return; }
     lanGui = Date.now(); const truoc = dauVet(); dangTai = true; if (!ban || !ngam) veTrangThai();
     try {
       loiTai = '';
-      if (!THU && emailCua !== ma.v) {      // mỗi lần đăng nhập chỉ cần hỏi tài khoản một lần
-        const e = (await (await goi('/drive/v3/about?fields=user(emailAddress)')).json()).user.emailAddress;
-        if (email && e !== email) {      // đổi sang tài khoản khác: không trộn dữ liệu của hai tài khoản
-          if (cho.length && !confirm('Đang đăng nhập ' + e + ', khác tài khoản trước (' + email + ').\n' + cho.length + ' thay đổi chưa được máy tính nhận sẽ bị bỏ. Tiếp tục?')) { ma = null; localStorage.removeItem('tdda.ma'); return; }
-          ban = null; cho = []; loi = []; lichSu = []; lamLaiDs = []; kho.ghi('lichSu', lichSu); kho.ghi('ban', ban); kho.ghi('cho', cho); kho.ghi('loi', loi);
-        }
-        if (e !== email) { email = e; kho.ghi('email', email); }
-        emailCua = ma.v;
-      }
+      if (choDoi) { const m = choDoi; choDoi = ''; await doiSangFb(m); if (!conHan()) return; }
       for (;;) {      // gửi các thay đổi chưa gửi, theo đúng thứ tự
         const lo = cho.filter(o => !o.tep); if (!lo.length) break;
-        const ten = 'sua-' + lo[0].luc.replace(/[^0-9]/g, '') + '-' + lo[0].id + '.json', ranh = 'tdda' + crypto.randomUUID();
-        const than = '--' + ranh + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({ name: ten, parents: ['appDataFolder'] }) + '\r\n--' + ranh + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({ v: 1, thayDoi: lo }, (k, v) => k.startsWith('_') ? undefined : v) + '\r\n--' + ranh + '--';
-        await goi('/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + ranh }, body: than });
+        const ten = 'sua-' + lo[0].luc.replace(/[^0-9]/g, '') + '-' + lo[0].id;
+        try { await goi(':commit', { writes: [{ update: { name: TEN + '/sua/' + ten, fields: { goi: { stringValue: JSON.stringify({ v: 1, thayDoi: lo }, (k, v) => k.startsWith('_') ? undefined : v) }, luc: { stringValue: new Date().toISOString() } } }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'capNhat', setToServerValue: 'REQUEST_TIME' }] }] }); }
+        catch (e) { if (e.tt !== 'ALREADY_EXISTS') throw e; }      // lần trước đã gửi được, chỉ là chưa nghe trả lời (mạng chập chờn)
         for (const o of lo) { o.tep = ten; o.gui = new Date().toISOString(); }
         kho.ghi('cho', cho);
       }
       await tai();
-    } catch (e) { loiTai = e.message === 'het-han' ? '' : e.message === 'Load failed' || e.message === 'Failed to fetch' ? 'Không kết nối được Google.' : e.message; }
+    } catch (e) { loiTai = e.message === 'het-han' ? '' : /Load failed|Failed to fetch|NetworkError/.test(e.message) ? 'Không kết nối được database.' : e.message; }
     finally { dangTai = false; if (dauVet() !== truoc && (($('hop').open && ban) || dangCuon())) choVe = true; else if (dauVet() !== truoc) { chong(); ve(); } else veTrangThai(); }      // không có gì mới thì không vẽ lại, khỏi giật khi đang cuộn
   }
+  // đọc các dòng đổi sau mốc lần trước (lần đầu, hoặc lâu không mở trang: đọc lại toàn bộ)
   async function tai() {
-    const ds = []; let tiep = '';
-    do {
-      const r = await (await goi('/drive/v3/files?spaces=appDataFolder&pageSize=1000&orderBy=name&fields=nextPageToken,files(id,name,modifiedTime)' + (tiep ? '&pageToken=' + encodeURIComponent(tiep) : ''))).json();
-      ds.push(...(r.files || [])); tiep = r.nextPageToken || '';
-    } while (tiep);
-    const f = ds.filter(x => x.name === 'theo-doi.json').sort((a, b) => (b.modifiedTime || '').localeCompare(a.modifiedTime || ''))[0];
-    if (!f) { loiTai = 'Tài khoản ' + (email || 'này') + ' chưa có dữ liệu. Trên máy tính, bấm "iPhone" ở góc dưới ứng dụng rồi nối đúng tài khoản này.'; return; }
-    if (ban && banLuc && banLuc === f.id + f.modifiedTime) return;      // bản trên Drive chưa đổi: khỏi tải lại
-    const moi = await (await goi('/drive/v3/files/' + f.id + '?alt=media')).json();
+    const moc = kho.doc('moc', ''), toanBo = !hang || !moc || Date.now() - kho.doc('mocLuc', 0) > 7 * 864e5;
+    const q = { from: [{ collectionId: 'muc' }], orderBy: [{ field: { fieldPath: 'capNhat' }, direction: 'ASCENDING' }] };
+    if (!toanBo) q.where = { fieldFilter: { field: { fieldPath: 'capNhat' }, op: 'GREATER_THAN', value: { timestampValue: moc } } };
+    const docs = (await goi(':runQuery', { structuredQuery: q })).filter(x => x.document).map(x => x.document);
+    kho.ghi('mocLuc', Date.now());
+    if (!toanBo && !docs.length && ban) return;      // chưa có gì mới
+    const h2 = toanBo ? {} : { ...hang };
+    for (const d of docs) { const f = d.fields || {}, k = d.name.slice(d.name.lastIndexOf('/') + 1); if (f.xoa && f.xoa.booleanValue) delete h2[k]; else h2[k] = { b: f.bang.stringValue, d: +(f.duAn && f.duAn.integerValue) || 0, v: +(f.viTri && f.viTri.integerValue) || 0, j: f.j.stringValue }; }
+    const luc = docs.length ? docs[docs.length - 1].fields.capNhat.timestampValue : moc, moi = dung(h2, luc);
+    if (!moi) { loiTai = 'Tài khoản ' + (email || 'này') + ' chưa có dữ liệu. Trên máy tính, bấm "iPhone" ở góc dưới ứng dụng rồi nối database đúng tài khoản này.'; return; }
     if (moi.v !== 1) { loiTai = 'Máy tính đang dùng bản mới hơn trang này. Đóng trang rồi mở lại.'; return; }
-    const nhan = new Map((moi.daNhan || []).map(x => [x.id, x])), conTep = new Set(ds.map(x => x.name)), giu = [];
+    const nhan = new Map((moi.daNhan || []).map(x => [x.id, x])), giu = [];
     for (const o of cho) {
       const k = nhan.get(o.id);
       if (k && k.kq === 'ok') {
@@ -293,11 +306,19 @@
         continue;
       }
       if (k) { loi.unshift({ ...o, lyDo: k.lyDo, kq: k.kq }); lichSu = lichSu.filter(m => !m.ds.some(x => x.id === o.id)); kho.ghi('lichSu', lichSu); continue; }
-      if (o.tep && !conTep.has(o.tep) && moi.luc > o.gui) continue;      // đã nhận từ lâu, mã không còn trong danh sách
       giu.push(o);
     }
     if (loi.length > 50) loi.length = 50;
-    cho = giu; ban = moi; kho.ghi('lichSu', lichSu); kho.ghi('ban', ban); kho.ghi('cho', cho); kho.ghi('loi', loi); banLuc = f.id + f.modifiedTime;
+    cho = giu; ban = moi; hang = h2; kho.ghi('hang', hang); kho.ghi('moc', luc); kho.ghi('lichSu', lichSu); kho.ghi('cho', cho); kho.ghi('loi', loi);
+  }
+  // ghép các dòng thành bản dữ liệu đầy đủ (cùng dạng bản chụp máy tính gửi trước đây)
+  function dung(h, luc) {
+    if (!h || !h.lich) return null;
+    const l = JSON.parse(h.lich.j), xs = Object.values(h), con = {}, xep = a => (a || []).sort((p, q) => p.v - q.v).map(x => JSON.parse(x.j));
+    for (const x of xs) if (x.b !== 'duAn' && x.b !== 'lich' && x.b !== 'nhan') ((con[x.b] ||= {})[x.d] ||= []).push(x);
+    const duAn = xep(xs.filter(x => x.b === 'duAn'));
+    for (const d of duAn) for (const b of ['nhanVien', 'bai', 'buoi', 'loTrinh', 'vanDe']) d[b] = xep(con[b] && con[b][d.id]);
+    return { v: l.v, cap: l.cap, duAn, lich: l.lich, le: l.le, lichTu: l.lichTu, lichDen: l.lichDen, daNhan: h.nhan ? JSON.parse(h.nhan.j) : [], luc };
   }
 
   // ---------------------------------------------------------------- thanh trên + trạng thái
@@ -740,7 +761,7 @@
   function dangXuat() {
     if (!confirm((cho.length ? cho.length + ' thay đổi máy tính chưa nhận' + (cho.some(o => !o.tep) ? ' (có cái chưa gửi đi, sẽ mất)' : '') + '.\n' : '') + 'Đăng xuất và xóa dữ liệu trên iPhone này?')) return;
     for (const k of Object.keys(localStorage)) if (k.startsWith('tdda.')) localStorage.removeItem(k);
-    ban = null; cho = []; loi = []; lichSu = []; lamLaiDs = []; ma = null; email = ''; loiTai = ''; D = null; trang = { ...TRANG0 }; ve();
+    ban = null; hang = null; cho = []; loi = []; lichSu = []; lamLaiDs = []; fb = null; maFb = null; email = ''; loiTai = ''; D = null; trang = { ...TRANG0 }; ve();
   }
 
   // ---------------------------------------------------------------- chuyển trang + vẽ
@@ -774,19 +795,18 @@
   window.addEventListener('resize', () => cuonToi());
   window.addEventListener('online', gui); window.addEventListener('offline', veTrangThai);
   // quay lại trang thì cập nhật ngay
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!$('hop').open) { chong(); ve(); } gui(); tuDangNhap(); } });
-  let cham = 0; for (const s of ['pointerdown', 'scroll', 'keydown']) window.addEventListener(s, () => { cham = Date.now(); }, { passive: true, capture: true });
-  // tự đồng bộ: đang chờ máy tính nhận thì hỏi lại mỗi 2 giây (tối đa 2 phút, sau đó như thường); bình thường mỗi 4 giây; Google lỗi thì 20 giây
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!$('hop').open) { chong(); ve(); } gui(); } });
+  // tự đồng bộ: đang chờ máy tính nhận thì hỏi lại mỗi 2 giây (tối đa 2 phút, sau đó như thường); bình thường mỗi 4 giây; lỗi mạng thì 20 giây
   setInterval(() => {
     if (document.hidden) return;
-    if (!conHan()) { if (Date.now() - cham > 4000) tuDangNhap(); return; }
+    if (!conHan()) return;
     const voi = cho.some(o => o.tep && Date.now() - Date.parse(o.gui) < 120e3) && !loiTai;
     if (Date.now() - lanGui >= (loiTai ? 20e3 : voi ? 2e3 : 4e3)) { ngam = true; gui().finally(() => { ngam = false; }); }
     if (cho.length) veTrangThai();
   }, 1000);
 
   nhanMa(); try { const c = JSON.parse(sessionStorage.getItem('tdda.cho') || 'null'); sessionStorage.removeItem('tdda.cho'); if (c) { trang = { ...TRANG0, ...c.trang }; requestAnimationFrame(() => scrollTo(0, c.y)); } } catch { }
-  history.scrollRestoration = 'manual'; history.replaceState({ trang }, ''); chong(); ve(); gui(); tuDangNhap();
+  history.scrollRestoration = 'manual'; history.replaceState({ trang }, ''); chong(); ve(); gui();
   $('hop').addEventListener('close', () => { if (choVe) { choVe = false; chong(); ve(); } });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
   if (THU) window.__thu = { docNgay, ngayTrongChu, ghiGiaoLai, nguoiGiaoLai, tinhBai, get ban() { return ban; }, get D() { return D; }, get cho() { return cho; }, get loi() { return loi; }, get lichSu() { return lichSu; }, get trang() { return trang; }, sua, them, themMuc, xoa, hoanTac, lamLai, gui, di, datBuoi };
