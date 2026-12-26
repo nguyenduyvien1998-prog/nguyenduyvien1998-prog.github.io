@@ -613,7 +613,7 @@
 
   const soDoc = s => +(s || 0), soGon = n => String(Math.round(n * 100) / 100);
   function mucLoTrinh(d) {
-    const ke = d.keTiep, wms = d.loai === 'WMS', ds = d.loTrinh, g = x => !!x.gop, o = (k, t, w, them) => ({ t, w, v: x => /Kien|ThucTe/.test(k) ? viet(x[k]) : x[k], ...them }), gop = k => ({ giua: true, gop: x => x[k] });
+    const ke = d.keTiep, wms = d.loai === 'WMS', ds = d.loTrinh, g = x => !!x.gop, o = (k, t, w, them) => ({ t, w, v: x => /Kien|ThucTe/.test(k) ? viet(x[k]) : x[wms && k === 'ThuTu' ? 'stt' : k], ...them }), gop = k => ({ giua: true, gop: x => x[k] });
     const cho = x => x._cho ? [' ', choN(x)] : null, tre = x => ke && ke.dong.includes(x.id) && x.DuKien && x.DuKien < nay() ? 'chuDo' : '';
     const nd = { v: x => [x.NoiDung.replaceAll('***', ''), cho(x)], chinh: true };
     const tong = (k, loai) => soGon(ds.filter(x => !loai || x.Loai === loai).reduce((s, x) => s + soDoc(x[k]), 0)), hoc = 'Đã học ' + ds.filter(x => x.ThucTe).length + '/' + ds.length + ' dòng';
@@ -621,14 +621,11 @@
     let cot, chan;
     if (!manRong.matches) {
       const gon = k => ({ ...gop(k), v: x => ngayGon(x[k]) }), bp = x => dong1(x.BoPhan) && x.BoPhan.replaceAll('\n', ' ');
-      cot = [o('ThuTu', '項次', co(30, 46), { giua: true }), { t: wms ? '輔導項目' : '輔導內容', chinh: true, v: (x, i) => [x.Nhom && (!i || ds[i - 1].Nhom !== x.Nhom) ? phuDuoi(x.Nhom.replaceAll('\n', ' ')) : null, x.NoiDung.replaceAll('***', ''), phuDuoi(bp(x)), cho(x)] },
-        o('DuKien', '預計\n日期', co(50, 112), { ...gon('DuKien'), lop: x => 'oNgayTo ' + tre(x) }), o('ThucTe', '實際\n日期', co(50, 112), { ...gon('ThucTe'), lop: () => 'oNgayTo' }), o('NgayChuan', wms ? '預計\n天數' : '標準\n天數', co(32, 66), wms ? gop('NgayChuan') : { giua: true }), o('TinhPhi', wms ? '實際\n天數' : '計費', co(32, 66), gop('TinhPhi'))];
-      chan = h('tr', {}, t(), h('td', {}, '合計 Tổng cộng', wms ? null : h('div', { class: 'phu' }, '顧問 / 訓練')), t(), t(), t(wms ? tong('NgayChuan') : hai('NgayChuan')), t(wms ? tong('TinhPhi') : hai('TinhPhi')));
-    } else if (wms) {
-      cot = [o('Nhom', '輔導\n階段', 80, { giua: true }), o('ThuTu', '項次', 40, { giua: true }), o('NoiDung', '輔導項目', 190, nd), o('DuKien', '預計輔導\n日期', 90, { ...gop('DuKien'), lop: tre }), o('NgayChuan', '預計\n天數', 48, gop('NgayChuan')), o('ThucTe', '實際輔導\n日期', 90, gop('ThucTe')), o('TinhPhi', '實際輔導\n天數', 66, gop('TinhPhi')), o('CoVan', '輔導\n顧問', 64, gop('CoVan')), o('BoPhan', '參加\n人員', 100, gop('BoPhan')), o('HinhThuc', '線上/\n到廠', 52, gop('HinhThuc')), o('GhiChu', '備註', 130), o('KhachCap', '客戶\n提供', 80)];
-      chan = h('tr', {}, t(), t(), t('合計 Tổng cộng'), t(), t(tong('NgayChuan')), t(), t(tong('TinhPhi')), t(), t(), t(), t(), t());
+      cot = [o('ThuTu', '項次', co(30, 46), { giua: true }), { t: '輔導內容', chinh: true, v: (x, i) => [x.Nhom && (!i || ds[i - 1].Nhom !== x.Nhom) ? phuDuoi(x.Nhom.replaceAll('\n', ' ')) : null, x.NoiDung.replaceAll('***', ''), phuDuoi(bp(x)), cho(x)] },
+        o('DuKien', '預計\n日期', co(50, 112), { ...gon('DuKien'), lop: x => 'oNgayTo ' + tre(x) }), o('ThucTe', '實際\n日期', co(50, 112), { ...gon('ThucTe'), lop: () => 'oNgayTo' }), o('NgayChuan', '標準\n天數', co(32, 66), { giua: true }), o('TinhPhi', '計費', co(32, 66), gop('TinhPhi'))];
+      chan = h('tr', {}, t(), h('td', {}, '合計 Tổng cộng', h('div', { class: 'phu' }, '顧問 / 訓練')), t(), t(), t(hai('NgayChuan')), t(hai('TinhPhi')));
     } else {
-      cot = [o('ThuTu', '項次\nSTT', 44, { giua: true }), o('Nhom', '專案程序\nGiai đoạn', 110), o('NoiDung', '輔導內容\nNội dung', 200, nd), o('Loai', '類別\nLoại', 54, { giua: true }), o('NgayChuan', '標準天數\nSố ngày', 66, { giua: true }), o('DuKien', '預計完成日\nDự kiến', 90, { ...gop('DuKien'), lop: tre }), o('ThucTe', '實際日期\nThực tế', 90, gop('ThucTe')), o('TinhPhi', '計費\nTính phí', 62, gop('TinhPhi')), o('MienPhi', '免費\nMiễn phí', 66, gop('MienPhi')), o('BoPhan', '輔導主旨/說明\nBộ phận, ghi chú', 170)];
+      cot = [o('ThuTu', '項次\nSTT', 44, { giua: true }), o('Nhom', '專案程序\nGiai đoạn', 110), o('NoiDung', '輔導內容\nNội dung', 200, nd), o('Loai', '類別\nLoại', 54, { giua: true }), o('NgayChuan', '標準天數\nSố ngày', 66, { giua: true }), o('DuKien', '預計完成日\nDự kiến', 90, { ...gop('DuKien'), lop: tre }), o('ThucTe', '實際日期\nThực tế', 90, gop('ThucTe')), o('TinhPhi', '計費\nTính phí', 62, gop('TinhPhi')), o('MienPhi', '免費\nMiễn phí', 66, gop('MienPhi')), o('BoPhan', '輔導主旨/說明\nBộ phận, ghi chú', 170, wms ? { gop: x => x.BoPhan } : {})];
       chan = h('tr', {}, t(), t(), t('合計 Tổng cộng'), t('顧問', h('br'), '訓練'), t(hai('NgayChuan')), t(), t(), t(hai('TinhPhi')), t(hai('MienPhi')), t());
     }
     const mau = x => x.NoiDung.startsWith('***') ? 'baoCao' : x.ThucTe ? 'vang' : '';
@@ -640,14 +637,15 @@
   function moDongLt(d, x) {
     if (x.Loai === undefined) { bao('Cần cài bản mới của ứng dụng trên máy tính.'); return; }
     const wms = d.loai === 'WMS', so = (k, ten) => ({ k, ten, so: true, v: x[k] }), cu = x.ThucTe;
-    const o = [{ k: 'NoiDung', ten: wms ? '輔導項目 Nội dung' : '輔導內容 Nội dung', dai: 3, v: x.NoiDung }, { k: 'DuKien', ten: wms ? '預計輔導日期 Ngày dự kiến' : '預計完成日 Dự kiến', ngay: true, v: x.DuKien }];
-    if (!x.gop) o.push({ k: 'ThucTe', ten: wms ? '實際輔導日期 Ngày thực tế' : '實際日期 Thực tế', ngay: true, homNay: true, v: x.ThucTe });
-    o.push(so('NgayChuan', wms ? '預計天數 Số ngày dự kiến' : '標準天數 Số ngày'));
-    if (!x.gop) { o.push(so('TinhPhi', wms ? '實際輔導天數 Số ngày thực tế' : '計費 Tính phí')); if (!wms) o.push(so('MienPhi', '免費 Miễn phí')); }
-    o.push({ k: 'BoPhan', ten: wms ? '參加人員 Người tham gia' : '輔導主旨/說明 Bộ phận, ghi chú', dai: 2, v: x.BoPhan });
-    if (wms) o.push({ k: 'CoVan', ten: '輔導顧問 Cố vấn', v: x.CoVan }, { k: 'HinhThuc', ten: '線上/到廠', v: x.HinhThuc, goiY: ['到廠', '線上'] }, { k: 'GhiChu', ten: '備註 Ghi chú', dai: 2, v: x.GhiChu }, { k: 'KhachCap', ten: '客戶提供 Khách cung cấp', v: x.KhachCap });
-    else o.push({ k: 'Loai', ten: '類別 Loại', chon: ['訓練', '顧問'], v: x.Loai });
-    o.push({ k: 'Nhom', ten: wms ? '輔導階段 Giai đoạn' : '專案程序 Giai đoạn', v: x.Nhom }, { k: 'ThuTu', ten: '項次 STT', v: x.ThuTu });
+    const o = [{ k: 'NoiDung', ten: '輔導內容 Nội dung', dai: 3, v: x.NoiDung }, { k: 'DuKien', ten: '預計完成日 Dự kiến', ngay: true, v: x.DuKien }];
+    if (!x.gop) o.push({ k: 'ThucTe', ten: '實際日期 Thực tế', ngay: true, homNay: true, v: x.ThucTe });
+    o.push(so('NgayChuan', '標準天數 Số ngày'));
+    if (!x.gop) { o.push(so('TinhPhi', '計費 Tính phí'), so('MienPhi', '免費 Miễn phí')); }
+    const chung = wms && x.gop;      // WMS: người tham gia, cố vấn, hình thức của mục chung buổi theo dòng đầu
+    if (!chung) o.push({ k: 'BoPhan', ten: '輔導主旨/說明 Bộ phận, ghi chú', dai: 2, v: x.BoPhan });
+    o.push({ k: 'Loai', ten: '類別 Loại', chon: ['訓練', '顧問'], v: x.Loai }, { k: 'Nhom', ten: '專案程序 Giai đoạn', v: x.Nhom }, { k: 'ThuTu', ten: wms ? '甘特圖 項次' : '項次 STT', v: x.ThuTu });
+    if (wms && !chung) o.push({ k: 'CoVan', ten: '輔導顧問 Cố vấn', v: x.CoVan }, { k: 'HinhThuc', ten: '線上/到廠', v: x.HinhThuc, goiY: ['到廠', '線上'] });
+    if (wms) o.push({ k: 'GhiChu', ten: '備註 Ghi chú', dai: 2, v: x.GhiChu }, { k: 'KhachCap', ten: '客戶提供 Khách cung cấp', v: x.KhachCap });
     moHop('Lộ trình', o, g => {
       for (const k of ['NgayChuan', 'TinhPhi', 'MienPhi']) if (g[k] !== undefined) { const s = g[k].trim().replace(',', '.'); if (s && !/^\d{1,3}(\.\d{1,2})?$/.test(s)) { bao('Số ngày không đúng: ' + g[k]); return 'giu'; } g[k] = +s ? String(+s) : ''; }
       if (g.ThucTe && g.ThucTe > nay()) { bao('Ngày thực tế phải là hôm nay hoặc trước đó.'); return 'giu'; } if (g.DuKien && !choPhepLe(g.DuKien, x.DuKien)) return 'giu';
